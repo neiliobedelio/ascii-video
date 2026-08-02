@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon ASCII Sequence</title>
+    <style>
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        .controls {
+            margin-bottom: 20px;
+            text-align: center;
+            border: 1px solid #333;
+            padding: 20px;
+            border-radius: 8px;
+        }
+        button, input {
+            background-color: #222;
+            color: white;
+            border: 1px solid #555;
+            padding: 10px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #444; }
+        
+        /* The ASCII Display Area */
+        #ascii-output {
+            font-size: 10px;
+            line-height: 10px; /* Keeps the aspect ratio tight */
+            white-space: pre;
+            font-weight: bold;
+        }
+        
+        /* The Neon Blue Glow Effect */
+        .neon-blue {
+            color: #00ffff;
+            text-shadow: 0 0 5px #00ffff, 0 0 15px #0088ff;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <h2>Dramatic ASCII Sequence Generator</h2>
+        <p>Select your video, and this will extract a 29-frame sequence.</p>
+        <input type="file" id="video-input" accept="video/*">
+        <button id="generate-btn">Process Video</button>
+        <div id="status">Waiting for video...</div>
+    </div>
+
+    <div id="ascii-output"></div>
+
+    <script>
+        const videoInput = document.getElementById('video-input');
+        const generateBtn = document.getElementById('generate-btn');
+        const statusText = document.getElementById('status');
+        const asciiOutput = document.getElementById('ascii-output');
+
+        const asciiChars = " .',:;+*?%S#@"; // Dark to light
+        const TOTAL_FRAMES = 29;
+        const WIDTH = 100; // Character width (adjust for larger/smaller output)
+
+        generateBtn.addEventListener('click', async () => {
+            if (!videoInput.files[0]) {
+                statusText.innerText = "Please select a video file first.";
+                return;
+            }
+
+            statusText.innerText = "Processing sequence...";
+            
+            // Load video file into a hidden element
+            const fileURL = URL.createObjectURL(videoInput.files[0]);
+            const video = document.createElement('video');
+            video.src = fileURL;
+            video.muted = true;
+            
+            await new Promise((resolve) => {
+                video.onloadeddata = resolve;
+            });
+
+            // Calculate timing for 29 even frames
+            const duration = video.duration;
+            const step = duration / TOTAL_FRAMES;
+            
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Adjust height for font aspect ratio (fonts are usually taller than they are wide)
+            const ratio = video.videoHeight / video.videoWidth;
+            const height = Math.floor(WIDTH * ratio * 0.55); 
+            
+            canvas.width = WIDTH;
+            canvas.height = height;
+
+            // Generate frames sequentially
+            for (let i = 0; i < TOTAL_FRAMES; i++) {
+                const targetTime = i * step;
+                video.currentTime = targetTime;
+                
+                await new Promise((resolve) => {
+                    video.onseeked = resolve;
+                });
+
+                ctx.drawImage(video, 0, 0, WIDTH, height);
+                const imageData = ctx.getImageData(0, 0, WIDTH, height);
+                const pixels = imageData.data;
+                
+                let frameHtml = "";
+
+                for (let y = 0; y < height; y++) {
+                    for (let x = 0; x < WIDTH; x++) {
+                        const index = (y * WIDTH + x) * 4;
+                        const r = pixels[index];
+                        const g = pixels[index + 1];
+                        const b = pixels[index + 2];
+                        
+                        // Calculate standard grayscale intensity
+                        const intensity = (r + g + b) / 3;
+                        const charIndex = Math.floor((intensity / 255) * (asciiChars.length - 1));
+                        const char = asciiChars[charIndex];
+                        
+                        // Apply HTML space encoding for empty space
+                        const displayChar = char === " " ? "&nbsp;" : char;
+
+                        // Threshold for the glowing eyes (assuming they are the brightest parts)
+                        if (intensity > 200) {
+                            frameHtml += `<span class="neon-blue">${displayChar}</span>`;
+                        } else {
+                            // Darker areas render in standard white/gray
+                            frameHtml += `<span style="color: rgb(${intensity},${intensity},${intensity})">${displayChar}</span>`;
+                        }
+                    }
+                    frameHtml += "<br>";
+                }
+
+                // Render the frame and pause briefly to create the animation effect
+                asciiOutput.innerHTML = frameHtml;
+                statusText.innerText = `Rendering frame ${i + 1} of ${TOTAL_FRAMES}...`;
+                
+                // Sleep for 150ms between frames so you can actually watch the animation
+                await new Promise(r => setTimeout(r, 150)); 
+            }
+
+            statusText.innerText = "Sequence Complete.";
+        });
+    </script>
+</body>
+</html>
